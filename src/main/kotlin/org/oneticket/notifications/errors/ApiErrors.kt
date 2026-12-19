@@ -1,4 +1,4 @@
-package org.oneticket.notifications
+package org.oneticket.notifications.errors
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import jakarta.servlet.http.HttpServletRequest

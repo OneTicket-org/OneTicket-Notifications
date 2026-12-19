@@ -1,4 +1,4 @@
-package org.oneticket.notifications
+package org.oneticket.notifications.config
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
