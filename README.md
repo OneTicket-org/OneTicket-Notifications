@@ -1,58 +1,70 @@
 # OneTicket Notifications
 
-Notifications is the Kotlin and Spring Boot microservice responsible for sending order confirmation, ticket delivery, and refund confirmation emails. It owns email delivery tracking data. Events that trigger emails are handled asynchronously through the message broker; sending a notification must not block or invalidate an order.
+Notifications is the Kotlin and Spring Boot service intended to send order confirmation, ticket and refund emails. Business message consumers and email delivery are not implemented yet.
+
+## Layout
+
+- `src/main/kotlin/org/oneticket/notifications/config` contains the clock and request correlation configuration.
+- `errors` contains the shared HTTP problem response handler.
+- `src/test/kotlin` contains application and HTTP integration tests.
+- `docs/notifications_api.yaml` is the milestone 2 OpenAPI draft copied from OneTicket-Main. Its business endpoints describe planned functionality.
+- `src/main/resources/application.properties` contains application defaults.
+
+The central [agent instructions](../OneTicket-Main/AGENTS.md) link to the project constraints and ADRs.
 
 ## Requirements
 
 - JDK 25
-- Docker Compose and the central `OneTicket-Main` repository for PostgreSQL and RabbitMQ
+- Docker for integration tests using PostgreSQL Testcontainers
+- Docker Compose and the sibling OneTicket-Main repository for the container setup
+
+## Build and test
+
+```powershell
+./gradlew.bat test
+```
+
+The tests start PostgreSQL with Testcontainers. RabbitMQ is not required by the current tests.
 
 ## Configuration
 
-Environment variables override the local defaults where one is defined.
-
-| Environment variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `SERVER_PORT` | No | `8083` | HTTP port used by the Notifications application. |
-| `SPRING_DATASOURCE_URL` | No | `jdbc:postgresql://localhost:5433/notifications_db` | JDBC URL of the Notifications database. Use the Compose hostname and container port when running in Docker. |
-| `SPRING_DATASOURCE_USERNAME` | No | `notifications` | PostgreSQL account used by Notifications. |
-| `SPRING_DATASOURCE_PASSWORD` | Yes | None | Password for the Notifications PostgreSQL account. Do not commit this value. |
-| `SPRING_RABBITMQ_HOST` | No | `localhost` | RabbitMQ host. Use `rabbitmq` from inside Compose. |
-| `SPRING_RABBITMQ_PORT` | No | `5672` | RabbitMQ AMQP port. |
-| `SPRING_RABBITMQ_USERNAME` | No | `guest` | RabbitMQ account used by Notifications; Compose supplies the project's configured account. |
-| `SPRING_RABBITMQ_PASSWORD` | No | `guest` | Password for the RabbitMQ account; Compose supplies it from the central `.env` file. |
-
-The central Compose project provisions a dedicated `notifications_db` database and `notifications` PostgreSQL account in its PostgreSQL container. It also passes the RabbitMQ credentials from the central repository's untracked `.env` file. Spring Boot does not load `.env` files by itself: Compose passes values to the container, while a local run needs the relevant variables set in the IDE or shell.
-
-## Run locally
-
-Start PostgreSQL and RabbitMQ from `OneTicket-Main`, then set the database password and RabbitMQ credentials in the IntelliJ run configuration or PowerShell session. For example:
-
-```powershell
-$env:SPRING_DATASOURCE_PASSWORD = "<value of NOTIFICATIONS_DB_PASSWORD from OneTicket-Main/.env>"
-$env:SPRING_RABBITMQ_USERNAME = "<value of RABBITMQ_USER from OneTicket-Main/.env>"
-$env:SPRING_RABBITMQ_PASSWORD = "<value of RABBITMQ_PASSWORD from OneTicket-Main/.env>"
-./gradlew.bat bootRun
-```
-
-The service listens on `http://localhost:8083`. The readiness health endpoint is `http://localhost:8083/actuator/health/readiness`.
+| Environment variable | Default | Purpose |
+| --- | --- | --- |
+| `SERVER_PORT` | `8083` | HTTP port |
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5433/notifications_db` | JDBC URL |
+| `SPRING_DATASOURCE_USERNAME` | `notifications` | Database user |
+| `SPRING_DATASOURCE_PASSWORD` | None | Database password, required for local startup |
+| `SPRING_RABBITMQ_HOST` | `localhost` | RabbitMQ host |
+| `SPRING_RABBITMQ_PORT` | `5672` | RabbitMQ port |
+| `SPRING_RABBITMQ_USERNAME` | `guest` | RabbitMQ user |
+| `SPRING_RABBITMQ_PASSWORD` | `guest` | RabbitMQ password |
 
 ## Run with Docker Compose
 
-From the central `OneTicket-Main` repository, build and start the service with the local override while the central submodule does not yet contain the Notifications Dockerfile:
+From the sibling OneTicket-Main repository:
 
 ```powershell
-docker compose -f docker-compose.yaml -f docker-compose.local.yaml up -d --build notifications
+docker compose -f compose.yaml -f compose.local.yaml up --build notifications
 ```
 
-The override builds from the sibling `OneTicket-Notifications` checkout. In the Compose network, Notifications connects to PostgreSQL at `postgres:5432/notifications_db` and RabbitMQ at `rabbitmq:5672`; host port `8083` is published for local access.
-
-To follow the service logs:
+To follow the logs:
 
 ```powershell
-docker compose -f docker-compose.yaml -f docker-compose.local.yaml logs -f notifications
+docker compose -f compose.yaml -f compose.local.yaml logs -f notifications
 ```
 
-## Integrations planned for service implementation
+## Run on the host
 
-The central Milestone 2 design describes consuming order-paid, tickets-issued, and refund-succeeded messages; resolving customer email addresses through the Keycloak Admin API using a restricted service account; and reading ticket PDFs from object storage. Those business integrations, SMTP configuration, retry policy, and message contracts are not configured here: the design leaves details such as message contracts, mail server, and retry values open. Add their dependencies and settings when those contracts and choices are implemented.
+Provide a reachable PostgreSQL instance and set the datasource password. The central Compose file does not publish the database port to the host. Its database is named `notifications`, so override the default URL if you publish it on port 5433.
+
+```powershell
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:5433/notifications"
+$env:SPRING_DATASOURCE_PASSWORD = "<password of the notifications database>"
+./gradlew.bat bootRun
+```
+
+The default readiness endpoint is `http://localhost:8083/actuator/health/readiness`. Spring Boot does not load the central `.env` file automatically.
+
+## Planned integrations
+
+The milestone 2 design includes asynchronous order, ticket and refund notifications. Message consumers, email delivery, customer lookup and ticket attachment retrieval remain to be implemented. The OpenAPI draft also describes internal email tracking operations that are not available yet.
